@@ -1,0 +1,34 @@
+# Builds the web version on every push and pull request, so a change that does not build is seen
+# before anyone deploys it. Deploys nothing.
+name: Build web
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout cannot fetch: the
+      # commit is fetched by hand, by its ref.
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: web-${{ hashFiles('Cargo.lock') }}
+          restore-keys: web-
+      - name: Install wasm-bindgen and wasm-opt
+        run: ./deploy/tools.sh
+      - run: ./deploy/build-web.sh

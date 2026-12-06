@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>project-noplay</title>
+  <meta name="description" content="Un organisme minuscule dérive et assimile ce qu'il rencontre. Il n'y a rien à faire.">
+  <meta name="theme-color" content="#03080b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="noplay">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2388e0d0' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23e8fff8'/%3E%3C/svg%3E">
+  <link rel="modulepreload" href="./project-noplay.js">
+  <link rel="preload" href="./project-noplay_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+  <style>
+    :root {
+      --water: #03080b;
+      --ink: #dff4ef;
+      --dim: #7fa59f;
+      --accent: #88e0d0;
+    }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--water);
+      color: var(--ink);
+      font: 400 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    body {
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas#game { display: block; outline: none; width: 100%; height: 100%; }
+
+    /* The way in: a pseudo, one already offered. */
+    #intro {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0b2026 0%, var(--water) 70%);
+      transition: opacity 1.2s ease;
+      /* A phone in landscape with its keyboard open leaves very little height: the form can
+         then be scrolled, the one place a finger scrolls anything. */
+      overflow-y: auto;
+      touch-action: pan-y;
+      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+               max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      box-sizing: border-box;
+    }
+    #intro.gone { opacity: 0; pointer-events: none; }
+    #intro form {
+      margin: auto;
+      width: min(360px, 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      text-align: center;
+    }
+    .cell {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 28px rgba(136, 224, 208, 0.35), inset 0 0 18px rgba(136, 224, 208, 0.2);
+      display: grid;
+      place-items: center;
+      animation: breathe 5s ease-in-out infinite;
+    }
+    .cell::after {
+      content: "";
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f0fffb;
+      box-shadow: 0 0 18px #bffff0;
+    }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1, 1); }
+      50% { transform: scale(1.07, 0.95); }
+    }
+    h1 {
+      margin: 6px 0 0;
+      font-weight: 300;
+      font-size: 30px;
+      letter-spacing: 0.32em;
+      text-indent: 0.32em;
+    }
+    .lead { margin: 0; color: var(--dim); }
+    label { color: var(--dim); font-size: 13px; letter-spacing: 0.08em; }
+    .name {
+      display: flex;
+      width: 100%;
+      gap: 8px;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #1e3a3f;
+      background: rgba(10, 28, 32, 0.8);
+      color: var(--ink);
+      font: inherit;
+      font-size: 17px;
+      text-align: center;
+      outline: none;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    input:focus { border-color: var(--accent); }
+    button {
+      font: inherit;
+      color: var(--ink);
+      border-radius: 12px;
+      border: 1px solid #1e3a3f;
+      background: rgba(10, 28, 32, 0.8);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    .reroll { width: 52px; font-size: 20px; }
+    .enter {
+      width: 100%;
+      padding: 13px;
+      font-size: 16px;
+      letter-spacing: 0.2em;
+      border-color: var(--accent);
+      background: rgba(136, 224, 208, 0.12);
+    }
+
+    /* A phone held sideways: little height, so the form goes compact. */
+    @media (max-height: 520px) {
+      #intro form { gap: 10px; }
+      .cell { width: 44px; height: 44px; }
+      .cell::after { width: 10px; height: 10px; }
+      h1 { margin: 0; font-size: 24px; }
+      input { padding: 10px 14px; }
+      .enter { padding: 11px; }
+    }
+
+    /* While the module comes. */
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--dim);
+      letter-spacing: 0.2em;
+      background: var(--water);
+      transition: opacity 1.5s ease;
+    }
+    #loading.on { display: flex; }
+    #loading.gone { opacity: 0; pointer-events: none; }
+
+    /* Over the game: who, how many, and the switch. */
+    #hud {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 0;
+      z-index: 4;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 16px) 0
+               calc(env(safe-area-inset-left, 0px) + 16px);
+      pointer-events: none;
+    }
+    #hud.on { display: flex; }
+    #who { font-size: 14px; opacity: 0.75; text-shadow: 0 0 10px #000; }
+    #who small { display: block; color: var(--dim); font-size: 12px; }
+    .actions { display: flex; gap: 8px; pointer-events: auto; }
+    #full { display: none; width: 44px; padding: 0; font-size: 17px; }
+    #full.on { display: block; }
+    #mode, #full {
+      min-height: 44px;
+      border-radius: 999px;
+      background: rgba(5, 16, 19, 0.6);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    #mode {
+      padding: 8px 16px;
+      font-size: 13px;
+      letter-spacing: 0.12em;
+    }
+    #mode .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--dim);
+      vertical-align: 1px;
+    }
+    #mode.play .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    #hint {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+      z-index: 4;
+      text-align: center;
+      color: var(--dim);
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 2s ease;
+      pointer-events: none;
+    }
+    #hint.on { opacity: 0.8; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="intro">
+    <form id="form" autocomplete="off">
+      <div class="cell"></div>
+      <h1>NOPLAY</h1>
+      <p class="lead">Un organisme minuscule. Rien à faire.</p>
+      <label for="pseudo">TON PSEUDO</label>
+      <div class="name">
+        <input id="pseudo" maxlength="24" spellcheck="false" autocapitalize="words">
+        <button type="button" class="reroll" id="reroll" title="Un autre">↻</button>
+      </div>
+      <button type="submit" class="enter">ENTRER</button>
+    </form>
+  </div>
+
+  <div id="loading">ÉCLOSION…</div>
+
+  <div id="hud">
+    <div id="who"><span id="name"></span><small id="count">rien d'assimilé encore</small></div>
+    <div class="actions">
+      <button id="full" type="button" title="Plein écran" aria-label="Plein écran">⤢</button>
+      <button id="mode" type="button"><span class="dot"></span><span id="mode-label">noplay</span></button>
+    </div>
+  </div>
+  <div id="hint"></div>
+
+  <script type="module">
+    // Pseudos: a noun and an adjective that agree, both masculine.
+    const NOUNS = [
+      "Noyau", "Plancton", "Germe", "Protiste", "Corail", "Atome", "Rouage", "Écho", "Reflet",
+      "Murmure", "Cil", "Flagelle", "Organite", "Spore", "Embryon", "Cristal", "Limon", "Nautile",
+      "Pollen", "Satellite", "Ressort", "Rotor", "Grain", "Halo",
+    ];
+    const ADJECTIVES = [
+      "Doux", "Lent", "Pâle", "Bleu", "Tiède", "Rêveur", "Lunaire", "Calme", "Ambré", "Nacré",
+      "Discret", "Errant", "Paisible", "Opalin", "Lointain", "Patient", "Songeur", "Translucide",
+      "Ténu", "Velouté", "Mécanique", "Infime", "Clair", "Silencieux",
+    ];
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const generate = () => `${pick(NOUNS)} ${pick(ADJECTIVES)}`;
+
+    const input = document.getElementById("pseudo");
+    input.value = localStorage.getItem("noplay.pseudo") || generate();
+    document.getElementById("reroll").addEventListener("click", () => {
+      input.value = generate();
+    });
+
+    const phone = matchMedia("(pointer: coarse)").matches;
+    const canFullscreen = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+    function fullscreen(on) {
+      const root = document.documentElement;
+      try {
+        if (on) (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root)?.catch?.(() => {});
+        else (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+      } catch (_) {}
+    }
+    const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+    // Nobody touches the screen in noplay: it must not go dark while the organism lives. The
+    // browser lets go of the lock whenever the page is hidden, so it is taken again on return.
+    let awake = null;
+    async function keepAwake() {
+      if (awake || !navigator.wakeLock || document.visibilityState !== "visible") return;
+      try {
+        awake = await navigator.wakeLock.request("screen");
+        awake.addEventListener("release", () => { awake = null; });
+      } catch (_) {
+        awake = null;
+      }
+    }
+    document.addEventListener("visibilitychange", keepAwake);
+
+    // The game can be told to leave noplay with ?play in the address, for tests.
+    const params = new URLSearchParams(location.search);
+
+    document.getElementById("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const pseudo = input.value.trim().replace(/\s+/g, " ").slice(0, 24) || generate();
+      localStorage.setItem("noplay.pseudo", pseudo);
+      input.blur();
+      // On a phone the game takes the whole screen, held either way: the tap on ENTRER is the
+      // gesture a browser asks for. Android does it; an iPhone has no full screen for pages, and
+      // there the page added to the home screen opens without the browser's bars.
+      if (phone) fullscreen(true);
+      document.getElementById("name").textContent = pseudo;
+      document.getElementById("intro").classList.add("gone");
+      const loading = document.getElementById("loading");
+      loading.classList.add("on");
+      keepAwake();
+      await start(loading);
+    });
+
+    async function start(loading) {
+      const game = await import("./project-noplay.js");
+      try {
+        await game.default();
+      } catch (error) {
+        // winit leaves its event loop by throwing this on purpose: not a failure.
+        if (!String(error).includes("Using exceptions for control flow")) throw error;
+      }
+      game.set_noplay(!params.has("play"));
+      if (params.has("speed")) game.set_speed(Number(params.get("speed")) || 1);
+
+      // The loading screen goes once frames come steadily (the browser compiling the shaders
+      // holds the first ones), or after a while anyway, on a slow machine.
+      let smooth = 0;
+      let last = performance.now();
+      const began = last;
+      const watch = (now) => {
+        smooth = now - last < 250 ? smooth + 1 : 0;
+        last = now;
+        if (smooth >= 30 || now - began > 15000) {
+          loading.classList.add("gone");
+          setTimeout(() => loading.remove(), 1600);
+          document.getElementById("hud").classList.add("on");
+          hint(phone
+            ? "noplay : il vit sa vie. Passe en play pour le guider du doigt."
+            : "noplay : il vit sa vie. Passe en play pour le guider à la souris.", 7000);
+          return;
+        }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+
+      const mode = document.getElementById("mode");
+      const label = document.getElementById("mode-label");
+      const show = () => {
+        const play = !game.is_noplay();
+        mode.classList.toggle("play", play);
+        label.textContent = play ? "play" : "noplay";
+      };
+      mode.addEventListener("pointerdown", (event) => event.stopPropagation());
+      mode.addEventListener("click", (event) => {
+        event.stopPropagation();
+        game.set_noplay(!game.is_noplay());
+        show();
+        hint(game.is_noplay()
+          ? "noplay : il vit sa vie."
+          : phone ? "play : pose le doigt où il doit aller." : "play : clique où il doit aller.", 4000);
+      });
+
+      const full = document.getElementById("full");
+      if (canFullscreen) {
+        full.classList.add("on");
+        full.addEventListener("pointerdown", (event) => event.stopPropagation());
+        full.addEventListener("click", (event) => {
+          event.stopPropagation();
+          fullscreen(!isFullscreen());
+        });
+      }
+
+      const count = document.getElementById("count");
+      setInterval(() => {
+        show();
+        const n = game.assimilated();
+        count.textContent = n === 0 ? "rien d'assimilé encore"
+          : n === 1 ? "1 être assimilé" : `${n} êtres assimilés`;
+      }, 500);
+    }
+
+    let hintTimer = 0;
+    function hint(text, duration) {
+      const element = document.getElementById("hint");
+      element.textContent = text;
+      element.classList.add("on");
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => element.classList.remove("on"), duration);
+    }
+
+    // Safari ignores `user-scalable=no`; these stop its pinch gestures.
+    for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+      document.addEventListener(type, (event) => event.preventDefault());
+    }
+  </script>
+</body>
+</html>

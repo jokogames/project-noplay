@@ -1,0 +1,81 @@
+# Puts the commit online at https://<DEPLOY_HOST>/project-noplay/. Started by hand from the Actions
+# tab (no deployment on push). Needs, in the repository's settings:
+#   - the DEPLOY_HOST variable (Settings > Secrets and variables > Actions > Variables): the
+#     machine's domain, the one whose TLS virtual host serves the site;
+#   - the DEPLOY_SSH_KEY secret: a private key that machine's root accepts.
+# The first run also sets the machine up (deploy/setup.sh); every later one only swaps the files.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  HOST: ${{ vars.DEPLOY_HOST }}
+  NAME: project-noplay
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout cannot fetch: the
+      # commit is fetched by hand, by its ref.
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: deploy-registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: deploy-registry-
+      - name: Install wasm-bindgen and wasm-opt
+        run: ./deploy/tools.sh
+      - run: ./deploy/build-web.sh
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::the DEPLOY_SSH_KEY secret is not set"
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          test -s ~/.ssh/known_hosts || { echo "::error::$HOST did not answer on port 22"; exit 1; }
+
+      - name: Upload, set up if needed, install
+        run: |
+          cp deploy/setup.sh deploy/install.sh target/deploy/
+          archive="/tmp/$NAME-deploy.tar.gz"
+          tar -czf "$archive" -C target/deploy .
+          scp -i ~/.ssh/deploy -o BatchMode=yes "$archive" "root@$HOST:$archive"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "root@$HOST" "set -e; rm -rf /tmp/$NAME-deploy; mkdir -p /tmp/$NAME-deploy; tar -xzf $archive -C /tmp/$NAME-deploy; cd /tmp/$NAME-deploy; sh setup.sh; sh install.sh; rm -rf /tmp/$NAME-deploy $archive"
+
+      - name: Check the game is up
+        run: |
+          url="https://$HOST/$NAME/"
+          page=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+          type=$(curl -fsSI "${url}${NAME}_bg.wasm" | tr -d '\r' | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
+          echo "page $page, module $type"
+          [ "$page" = 200 ] || { echo "::error::$url answered $page"; exit 1; }
+          case "$type" in
+            application/wasm*) ;;
+            *) echo "::warning::the module is served as '${type:-nothing}'; browsers refuse that" ;;
+          esac
+          echo "project-noplay is live at $url" >> "$GITHUB_STEP_SUMMARY"

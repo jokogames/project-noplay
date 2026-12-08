@@ -6,6 +6,9 @@
 //! making it bigger. By default it lives on its own (noplay); a click or a finger steers it once
 //! play is switched on.
 
+// Bevy systems take queries whose types clippy finds complex; that is how Bevy is written.
+#![allow(clippy::type_complexity)]
+
 mod background;
 mod bridge;
 mod creatures;

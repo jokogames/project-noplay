@@ -15,8 +15,10 @@ pub struct BackgroundPlugin;
 
 impl Plugin for BackgroundPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup)
-            .add_systems(Update, (drift, draw_specks, place_clouds).chain().after(CameraSet));
+        app.add_systems(Startup, setup).add_systems(
+            Update,
+            (drift, draw_specks, place_clouds).chain().after(CameraSet),
+        );
     }
 }
 
@@ -101,7 +103,10 @@ fn drift(view: Res<View>, mut water: ResMut<Water>) {
 fn draw_specks(time: Res<Time>, view: Res<View>, water: Res<Water>, mut gizmos: Gizmos) {
     let t = time.elapsed_secs();
     for speck in &water.specks {
-        let sway = Vec2::new(wander(t * 0.4, speck.phase), wander(t * 0.4, speck.phase + 7.0)) * 14.0;
+        let sway = Vec2::new(
+            wander(t * 0.4, speck.phase),
+            wander(t * 0.4, speck.phase + 7.0),
+        ) * 14.0;
         let screen = wrap(speck.at - water.offset * speck.depth + sway);
         let world = view.center + screen * view.scale;
         let twinkle = 0.55 + 0.45 * (t * 0.7 + speck.phase).sin();

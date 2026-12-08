@@ -2,8 +2,9 @@ name: CI
 
 # Runs only on a version tag (v*): builds the web version, then puts it online at
 # https://<DEPLOY_HOST>/project-noplay/. Needs, in the repository's settings:
-#   - the DEPLOY_HOST variable: the machine's domain, the one whose TLS virtual host serves the site;
-#   - the DEPLOY_SSH_KEY secret: a private key that machine's root accepts.
+#   - the DEPLOY_HOST secret (or variable): the machine's domain, whose TLS virtual host serves it;
+#   - the DEPLOY_SSH_KEY secret: a private key that machine's root accepts;
+#   - the DEPLOY_USER secret, optional: who logs in, root by default (setup.sh needs root).
 # The first deployment also sets the machine up (deploy/setup.sh); every later one only swaps the
 # files (deploy/install.sh).
 
@@ -19,15 +20,8 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     steps:
-      # This repository uses SHA-256 object names, which actions/checkout cannot fetch: the
-      # commit is fetched by hand, by its ref.
       - name: Checkout
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
-          git log -1 --oneline
+        uses: actions/checkout@v5
 
       - name: Check the tag matches Cargo.toml
         run: |
@@ -51,6 +45,12 @@ jobs:
           key: web-${{ hashFiles('Cargo.lock') }}
           restore-keys: web-
 
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+
       - name: Install wasm-bindgen and wasm-opt
         run: ./deploy/tools.sh
 
@@ -67,21 +67,20 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: write
     concurrency:
       group: deploy
       cancel-in-progress: false
     env:
-      HOST: ${{ vars.DEPLOY_HOST }}
+      # Secrets, as in the studio's other repositories; the DEPLOY_HOST variable still works.
+      HOST: ${{ secrets.DEPLOY_HOST || vars.DEPLOY_HOST }}
+      USER_NAME: ${{ secrets.DEPLOY_USER || 'root' }}
     steps:
       - name: Checkout
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+        uses: actions/checkout@v5
 
       - name: Download the web version
         uses: actions/download-artifact@v4
@@ -93,8 +92,8 @@ jobs:
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
-          if [ -z "$DEPLOY_SSH_KEY" ]; then
-            echo "::error::the DEPLOY_SSH_KEY secret is not set"
+          if [ -z "$HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::error::the DEPLOY_HOST and DEPLOY_SSH_KEY secrets are needed (Settings, Secrets and variables, Actions)"
             exit 1
           fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -108,8 +107,8 @@ jobs:
           cp deploy/setup.sh deploy/install.sh target/deploy/
           archive="/tmp/$NAME-deploy.tar.gz"
           tar -czf "$archive" -C target/deploy .
-          scp -i ~/.ssh/deploy -o BatchMode=yes "$archive" "root@$HOST:$archive"
-          ssh -i ~/.ssh/deploy -o BatchMode=yes "root@$HOST" "set -e; rm -rf /tmp/$NAME-deploy; mkdir -p /tmp/$NAME-deploy; tar -xzf $archive -C /tmp/$NAME-deploy; cd /tmp/$NAME-deploy; sh setup.sh; sh install.sh; rm -rf /tmp/$NAME-deploy $archive"
+          scp -i ~/.ssh/deploy -o BatchMode=yes "$archive" "$USER_NAME@$HOST:$archive"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "$USER_NAME@$HOST" "set -e; rm -rf /tmp/$NAME-deploy; mkdir -p /tmp/$NAME-deploy; tar -xzf $archive -C /tmp/$NAME-deploy; cd /tmp/$NAME-deploy; sh setup.sh; sh install.sh; rm -rf /tmp/$NAME-deploy $archive"
 
       - name: Check the game is up
         run: |
@@ -123,3 +122,11 @@ jobs:
             *) echo "::warning::the module is served as '${type:-nothing}'; browsers refuse that" ;;
           esac
           echo "project-noplay is live at $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -czf "$NAME-web-$GITHUB_REF_NAME.tar.gz" -C target/deploy web
+          gh release create "$GITHUB_REF_NAME" "$NAME-web-$GITHUB_REF_NAME.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

@@ -151,12 +151,27 @@ fn spawn_player(
     windows: Query<&Window>,
 ) {
     let hue = bridge::pseudo_hue();
-    let (halo, halo_material) =
-        spawn_glow(&mut commands, &disc, &mut materials, hsla(hue, 0.7, 0.5, 0.2), 1.0);
-    let (body, body_material) =
-        spawn_fill(&mut commands, &disc, &mut materials, hsla(hue, 0.6, 0.45, 0.24), 2.0);
-    let (inner, inner_material) =
-        spawn_fill(&mut commands, &disc, &mut materials, hsla(hue, 0.5, 0.6, 0.1), 2.5);
+    let (halo, halo_material) = spawn_glow(
+        &mut commands,
+        &disc,
+        &mut materials,
+        hsla(hue, 0.7, 0.5, 0.2),
+        1.0,
+    );
+    let (body, body_material) = spawn_fill(
+        &mut commands,
+        &disc,
+        &mut materials,
+        hsla(hue, 0.6, 0.45, 0.24),
+        2.0,
+    );
+    let (inner, inner_material) = spawn_fill(
+        &mut commands,
+        &disc,
+        &mut materials,
+        hsla(hue, 0.5, 0.6, 0.1),
+        2.5,
+    );
     let (nucleus, _) = spawn_fill(
         &mut commands,
         &disc,
@@ -222,7 +237,9 @@ fn input(
         return;
     }
     let Ok(window) = windows.single() else { return };
-    let Ok((camera, camera_transform)) = camera.single() else { return };
+    let Ok((camera, camera_transform)) = camera.single() else {
+        return;
+    };
     let pointer = if mouse.pressed(MouseButton::Left) {
         window.cursor_position()
     } else {
@@ -242,7 +259,9 @@ fn steer(
     mut player: Query<(&mut Player, &mut Transform), Without<Npc>>,
     npcs: Query<(Entity, &Transform), (With<Npc>, Without<Absorbing>)>,
 ) {
-    let Ok((mut player, mut transform)) = player.single_mut() else { return };
+    let Ok((mut player, mut transform)) = player.single_mut() else {
+        return;
+    };
     let dt = time.delta_secs().min(0.1);
     let t = time.elapsed_secs();
     let at = transform.translation.truncate();
@@ -318,8 +337,12 @@ fn follow_camera(
     player: Query<(&Player, &Transform), Without<Camera>>,
     mut camera: Query<(&mut Transform, &mut Projection), With<Camera>>,
 ) {
-    let Ok((player, player_transform)) = player.single() else { return };
-    let Ok((mut transform, mut projection)) = camera.single_mut() else { return };
+    let Ok((player, player_transform)) = player.single() else {
+        return;
+    };
+    let Ok((mut transform, mut projection)) = camera.single_mut() else {
+        return;
+    };
     let dt = time.delta_secs().min(0.1);
     let target = player.radius * VIEW_RADII / 1000.0;
     view.scale += (target - view.scale) * (dt * 0.4).min(1.0);
@@ -339,7 +362,9 @@ fn start_absorbing(
     player: Query<(&Player, &Transform), Without<Npc>>,
     npcs: Query<(Entity, &Npc, &Transform), Without<Absorbing>>,
 ) {
-    let Ok((player, player_transform)) = player.single() else { return };
+    let Ok((player, player_transform)) = player.single() else {
+        return;
+    };
     let at = player_transform.translation.truncate();
     for (entity, npc, transform) in &npcs {
         let to = transform.translation.truncate() - at;
@@ -371,7 +396,9 @@ fn absorb(
     mut npcs: Query<(Entity, &Npc, &mut Transform, &mut Absorbing)>,
     mut parts: Query<&mut Part>,
 ) {
-    let Ok((player_entity, mut player, player_transform)) = player.single_mut() else { return };
+    let Ok((player_entity, mut player, player_transform)) = player.single_mut() else {
+        return;
+    };
     let at = player_transform.translation.truncate();
     let dt = time.delta_secs().min(0.1);
     for (entity, npc, mut transform, mut absorbing) in &mut npcs {
@@ -448,7 +475,13 @@ fn part_fills(
     hue: f32,
 ) -> Vec<(Entity, Handle<ColorMaterial>)> {
     match kind {
-        Kind::Amoeba => vec![spawn_fill(commands, disc, materials, hsla(hue, 0.6, 0.5, 0.0), 3.0)],
+        Kind::Amoeba => vec![spawn_fill(
+            commands,
+            disc,
+            materials,
+            hsla(hue, 0.6, 0.5, 0.0),
+            3.0,
+        )],
         Kind::Eye => vec![
             spawn_fill(commands, disc, materials, hsla(hue, 0.25, 0.88, 0.0), 3.2),
             spawn_fill(commands, disc, materials, hsla(hue, 0.8, 0.6, 0.0), 3.4),
@@ -485,7 +518,8 @@ fn membrane(player: &Player, angle: f32, t: f32) -> f32 {
 fn arc(gizmos: &mut Gizmos, center: Vec2, radius: f32, from: f32, span: f32, color: Color) {
     let steps = 20;
     gizmos.linestrip_2d(
-        (0..=steps).map(|i| center + Vec2::from_angle(from + span * i as f32 / steps as f32) * radius),
+        (0..=steps)
+            .map(|i| center + Vec2::from_angle(from + span * i as f32 / steps as f32) * radius),
         color,
     );
 }
@@ -499,7 +533,9 @@ fn draw_player(
     mut fills: Query<&mut Transform, (Without<Player>, Without<Npc>)>,
     mut gizmos: Gizmos,
 ) {
-    let Ok((player, transform)) = player.single() else { return };
+    let Ok((player, transform)) = player.single() else {
+        return;
+    };
     let t = time.elapsed_secs();
     let at = transform.translation.truncate();
     let r = player.radius;
@@ -578,7 +614,9 @@ fn draw_player(
                 let local = Vec2::from_angle(orbit) * r * (0.52 + 0.04 * (t * 0.5 + seed).sin());
                 let size = r * 0.12 * g;
                 gizmos.circle_2d(at + local, size, color).resolution(20);
-                gizmos.circle_2d(at + local, size * 0.3, bright).resolution(10);
+                gizmos
+                    .circle_2d(at + local, size * 0.3, bright)
+                    .resolution(10);
                 if let Some((entity, handle)) = part.fills.first() {
                     if let Ok(mut fill) = fills.get_mut(*entity) {
                         fill.translation = local.extend(3.0);
@@ -655,7 +693,14 @@ fn draw_player(
                 let span = TAU / n * 0.62 * ease(part.grow);
                 let radius = r * (1.2 + 0.06 * (part.level - 1.0));
                 arc(&mut gizmos, at, radius, a - span / 2.0, span, bright);
-                arc(&mut gizmos, at, radius * 0.95, a - span * 0.45, span * 0.9, color.with_alpha(0.3 * alpha));
+                arc(
+                    &mut gizmos,
+                    at,
+                    radius * 0.95,
+                    a - span * 0.45,
+                    span * 0.9,
+                    color.with_alpha(0.3 * alpha),
+                );
                 for end in [a - span / 2.0, a + span / 2.0] {
                     let e = Vec2::from_angle(end);
                     gizmos.line_2d(at + e * radius * 0.93, at + e * radius, color);
@@ -670,7 +715,11 @@ fn draw_player(
     {
         let pulse = 0.5 + 0.5 * (t * 3.0).sin();
         gizmos
-            .circle_2d(target, r * (0.25 + 0.05 * pulse), hsla(hue, 0.5, 0.8, 0.25 + 0.15 * pulse))
+            .circle_2d(
+                target,
+                r * (0.25 + 0.05 * pulse),
+                hsla(hue, 0.5, 0.8, 0.25 + 0.15 * pulse),
+            )
             .resolution(24);
     }
 }

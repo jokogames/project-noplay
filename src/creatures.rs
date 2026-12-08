@@ -112,10 +112,8 @@ pub struct CreaturesPlugin;
 
 impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostStartup, first_creatures).add_systems(
-            Update,
-            (populate, behave, draw).chain().after(CameraSet),
-        );
+        app.add_systems(PostStartup, first_creatures)
+            .add_systems(Update, (populate, behave, draw).chain().after(CameraSet));
     }
 }
 
@@ -134,7 +132,14 @@ fn first_creatures(
     for _ in 0..POPULATION / 2 {
         let distance = rng.range(player.radius * 4.0, view.half.length() * 1.1);
         let at = view.center + Vec2::from_angle(rng.angle()) * distance;
-        spawn(&mut commands, &mut rng, &disc, &mut materials, at, player.radius);
+        spawn(
+            &mut commands,
+            &mut rng,
+            &disc,
+            &mut materials,
+            at,
+            player.radius,
+        );
     }
 }
 
@@ -160,7 +165,14 @@ fn populate(
     // One at a time, so that they keep arriving rather than all at once.
     if alive < POPULATION {
         let at = view.center + Vec2::from_angle(rng.angle()) * rng.range(reach * 1.1, reach * 1.8);
-        spawn(&mut commands, &mut rng, &disc, &mut materials, at, player.radius);
+        spawn(
+            &mut commands,
+            &mut rng,
+            &disc,
+            &mut materials,
+            at,
+            player.radius,
+        );
     }
 }
 
@@ -191,8 +203,13 @@ fn spawn(
     let saturation = kind.saturation();
 
     let mut fills = Vec::new();
-    let (halo, halo_material) =
-        spawn_glow(commands, disc, materials, hsla(hue, saturation, 0.5, 0.16), -2.0);
+    let (halo, halo_material) = spawn_glow(
+        commands,
+        disc,
+        materials,
+        hsla(hue, saturation, 0.5, 0.16),
+        -2.0,
+    );
     fills.push((halo, halo_material, 0.16));
     let body_alpha = match kind {
         Kind::Eye => 0.55,
@@ -251,7 +268,9 @@ fn behave(
     player: Query<(&Player, &Transform), Without<Npc>>,
     mut npcs: Query<(&mut Npc, &mut Transform), Without<Absorbing>>,
 ) {
-    let Ok((player, player_transform)) = player.single() else { return };
+    let Ok((player, player_transform)) = player.single() else {
+        return;
+    };
     let player_at = player_transform.translation.truncate();
     let dt = time.delta_secs().min(0.1);
     let t = time.elapsed_secs();
@@ -267,7 +286,11 @@ fn behave(
                 npc.timer -= dt;
                 if npc.timer <= 0.0 {
                     npc.moving = !npc.moving;
-                    npc.timer = if npc.moving { rng.range(1.2, 2.6) } else { rng.range(0.6, 1.4) };
+                    npc.timer = if npc.moving {
+                        rng.range(1.2, 2.6)
+                    } else {
+                        rng.range(0.6, 1.4)
+                    };
                     if !npc.moving {
                         let side = if rng.f() < 0.5 { 1.0 } else { -1.0 };
                         npc.turn_to = npc.heading + side * PI / 2.0;
@@ -412,12 +435,18 @@ fn draw(
                     );
                 }
                 // Its eye: a dot showing where it goes.
-                gizmos.circle_2d(at + Vec2::from_angle(npc.heading) * r * 0.45, r * 0.08, bright);
+                gizmos.circle_2d(
+                    at + Vec2::from_angle(npc.heading) * r * 0.45,
+                    r * 0.08,
+                    bright,
+                );
                 body_scale = Vec2::splat(r * 0.7);
             }
             Kind::Eye => {
                 gizmos.circle_2d(at, r, color).resolution(28);
-                gizmos.circle_2d(at, r * 1.12, color.with_alpha(0.25 * fade)).resolution(28);
+                gizmos
+                    .circle_2d(at, r * 1.12, color.with_alpha(0.25 * fade))
+                    .resolution(28);
                 // The pupil turns towards the organism.
                 if let Some(pupil) = npc.pupil
                     && let Ok(mut pupil) = fills.get_mut(pupil)
@@ -434,7 +463,11 @@ fn draw(
                 gizmos.linestrip_2d(polygon(at, r * 0.55, 6, turn + PI / 6.0), color);
                 for i in 0..6 {
                     let d = Vec2::from_angle(turn + i as f32 / 6.0 * TAU);
-                    gizmos.line_2d(at + d * r * 0.55, at + d * r * 0.95, color.with_alpha(0.4 * fade));
+                    gizmos.line_2d(
+                        at + d * r * 0.55,
+                        at + d * r * 0.95,
+                        color.with_alpha(0.4 * fade),
+                    );
                 }
                 body_scale = Vec2::splat(r * 0.9);
             }
@@ -445,7 +478,9 @@ fn draw(
             if Some(*entity) == npc.pupil {
                 continue;
             }
-            let Ok(mut fill) = fills.get_mut(*entity) else { continue };
+            let Ok(mut fill) = fills.get_mut(*entity) else {
+                continue;
+            };
             if index == 0 {
                 fill.scale = Vec3::new(r * 2.4, r * 2.4, 1.0);
             } else {

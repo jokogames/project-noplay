@@ -41,7 +41,10 @@ fn soft_disc(sides: u32) -> Mesh {
             colors.push([1.0, 1.0, 1.0, alpha]);
         }
     }
-    let uvs: Vec<[f32; 2]> = positions.iter().map(|p| [p[0] * 0.5 + 0.5, 0.5 - p[1] * 0.5]).collect();
+    let uvs: Vec<[f32; 2]> = positions
+        .iter()
+        .map(|p| [p[0] * 0.5 + 0.5, 0.5 - p[1] * 0.5])
+        .collect();
     let normals = vec![[0.0, 0.0, 1.0]; positions.len()];
     let mut indices = Vec::new();
     for i in 0..sides {
@@ -53,15 +56,25 @@ fn soft_disc(sides: u32) -> Mesh {
         let outer = inner + sides;
         for i in 0..sides {
             let j = (i + 1) % sides;
-            indices.extend([inner + i, outer + i, outer + j, inner + i, outer + j, inner + j]);
+            indices.extend([
+                inner + i,
+                outer + i,
+                outer + j,
+                inner + i,
+                outer + j,
+                inner + j,
+            ]);
         }
     }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices))
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_indices(Indices::U32(indices))
 }
 
 pub fn setup_gizmos(mut store: ResMut<GizmoConfigStore>) {

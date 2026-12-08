@@ -93,11 +93,12 @@ Comme project-racing : Apache sur la machine, le jeu servi sous `/project-noplay
 2. Secret `DEPLOY_SSH_KEY` = une clé privée que root accepte sur cette machine (la même que pour
    project-racing convient).
 
-Puis Actions → **Deploy** → *Run workflow*. Le premier déploiement prépare la machine
+Puis pousser un tag de version (`v` + la version de `Cargo.toml`, par exemple `v0.1.0`) : le
+workflow **CI** construit la version web (job **Build**) puis la met en ligne (job **Deploy**). Il
+ne tourne sur rien d'autre qu'un tag. Le premier déploiement prépare la machine
 (`deploy/setup.sh` : le dossier `/var/www/html/project-noplay`, `/etc/apache2/project-noplay.conf`
 inclus dans le virtual host TLS, vérifié par `apache2ctl configtest` et annulé s'il échoue) ; les
-suivants ne font que remplacer les fichiers (`deploy/install.sh`). Rien n'est déployé sur un push :
-le workflow **Build web** vérifie seulement que ça construit.
+suivants ne font que remplacer les fichiers (`deploy/install.sh`).
 
 Depuis une machine Linux ou macOS : `./deploy/deploy.sh --server root@primo-ideas.xyz`.
 

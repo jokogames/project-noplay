@@ -1,51 +1,95 @@
-# Puts the commit online at https://<DEPLOY_HOST>/project-noplay/. Started by hand from the Actions
-# tab (no deployment on push). Needs, in the repository's settings:
-#   - the DEPLOY_HOST variable (Settings > Secrets and variables > Actions > Variables): the
-#     machine's domain, the one whose TLS virtual host serves the site;
+name: CI
+
+# Runs only on a version tag (v*): builds the web version, then puts it online at
+# https://<DEPLOY_HOST>/project-noplay/. Needs, in the repository's settings:
+#   - the DEPLOY_HOST variable: the machine's domain, the one whose TLS virtual host serves the site;
 #   - the DEPLOY_SSH_KEY secret: a private key that machine's root accepts.
-# The first run also sets the machine up (deploy/setup.sh); every later one only swaps the files.
-name: Deploy
+# The first deployment also sets the machine up (deploy/setup.sh); every later one only swaps the
+# files (deploy/install.sh).
 
 on:
-  workflow_dispatch:
-
-concurrency:
-  group: deploy
-  cancel-in-progress: false
+  push:
+    tags: ["v*"]
 
 env:
-  HOST: ${{ vars.DEPLOY_HOST }}
   NAME: project-noplay
 
 jobs:
-  deploy:
-    if: vars.DEPLOY_HOST != ''
+  build:
+    name: Build
     runs-on: ubuntu-latest
-    environment: production
     steps:
       # This repository uses SHA-256 object names, which actions/checkout cannot fetch: the
       # commit is fetched by hand, by its ref.
-      - name: Check out
+      - name: Checkout
         run: |
           git init -q --object-format=sha256 .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY"
           git fetch -q --depth 1 origin "$GITHUB_REF"
           git checkout -q FETCH_HEAD
           git log -1 --oneline
-      - run: rustup target add wasm32-unknown-unknown
-      - uses: actions/cache@v4
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml."
+            exit 1
+          fi
+
+      - name: Add the wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Cache cargo
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: deploy-registry-${{ hashFiles('Cargo.lock') }}
-          restore-keys: deploy-registry-
+            target
+          key: web-${{ hashFiles('Cargo.lock') }}
+          restore-keys: web-
+
       - name: Install wasm-bindgen and wasm-opt
         run: ./deploy/tools.sh
-      - run: ./deploy/build-web.sh
 
-      - name: Set up SSH
+      - name: Build the web version
+        run: ./deploy/build-web.sh
+
+      - name: Upload the web version
+        uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: target/deploy/web
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      HOST: ${{ vars.DEPLOY_HOST }}
+    steps:
+      - name: Checkout
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Download the web version
+        uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: target/deploy/web
+
+      - name: Set up the SSH key
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |

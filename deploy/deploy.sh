@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the web version and puts it online from a Linux or macOS machine, doing what the Deploy
-# workflow does. The machine is always named, never written here.
+# Builds the web version and puts it online from a Linux or macOS machine, doing what the CI
+# workflow's Deploy job does. The machine is always named, never written here.
 #
 #   ./deploy/deploy.sh --server root@host               build, upload, set up if needed, install
 #   ./deploy/deploy.sh --server root@host --skip-build  upload what was built last time

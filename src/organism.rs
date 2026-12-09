@@ -7,12 +7,13 @@
 //! one kind share a ring and spread themselves evenly round it, so that every new one moves the
 //! others into a symmetry with one more member; their colors settle into a palette built on the
 //! organism's own hue. Past a few of a kind, a new one strengthens the existing parts instead of
-//! adding another.
+//! adding another. Its outline changes with what it eats (see `shape`).
 
 use crate::bridge;
 use crate::creatures::{Kind, Npc};
 use crate::draw::{Disc, Ripples, glow, hsla, spawn_fill, spawn_glow};
 use crate::rng::{angle_delta, current, lerp_hue, wander};
+use crate::shape::Shape;
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 
@@ -75,6 +76,8 @@ pub struct Player {
     spin: f32,
     counts: [u32; 6],
     total: u32,
+    /// Its outline, eased towards what its diet makes of it.
+    shape: Shape,
     halo: Handle<ColorMaterial>,
     body: Handle<ColorMaterial>,
     inner: Handle<ColorMaterial>,
@@ -190,6 +193,7 @@ fn spawn_player(
                 spin: 0.0,
                 counts: [0; 6],
                 total: 0,
+                shape: Shape::default(),
                 halo: halo_material,
                 body: body_material,
                 inner: inner_material,
@@ -328,6 +332,8 @@ fn steer(
     player.spin += dt * 0.05;
     let grow = (player.target_radius - player.radius) * (dt * 0.5).min(1.0);
     player.radius += grow;
+    let diet = Shape::from_counts(&player.counts);
+    player.shape.ease_towards(&diet, dt * 0.35);
 }
 
 fn follow_camera(
@@ -504,15 +510,18 @@ fn layout_parts(time: Res<Time>, player: Query<&Player>, mut parts: Query<&mut P
     }
 }
 
-/// The membrane's radius at an angle: it breathes, ripples, and stretches as the organism swims.
+/// The membrane's radius at an angle: the outline its diet gave it, breathing, rippling, and
+/// stretching as the organism swims.
 fn membrane(player: &Player, angle: f32, t: f32) -> f32 {
     let r = player.radius;
     let speed = (player.velocity.length() / (60.0 * (r / BIRTH_RADIUS).sqrt())).min(1.0);
-    r * (1.0
-        + 0.045 * (3.0 * angle + t * 1.1).sin()
+    let relative = angle - player.heading;
+    let ripple = 0.045 * (3.0 * angle + t * 1.1).sin()
         + 0.03 * (5.0 * angle - t * 0.7 + 1.3).sin()
-        + 0.02 * (2.0 * angle + t * 0.4).sin()
-        + 0.07 * speed * (2.0 * (angle - player.heading)).cos())
+        + 0.02 * (2.0 * angle + t * 0.4).sin();
+    r * (player.shape.outline(relative, angle - player.spin, t)
+        + ripple * player.shape.suppleness()
+        + 0.07 * speed * (2.0 * relative).cos())
 }
 
 fn arc(gizmos: &mut Gizmos, center: Vec2, radius: f32, from: f32, span: f32, color: Color) {
@@ -558,11 +567,29 @@ fn draw_player(
     gizmos.linestrip_2d(under, hsla(hue, 0.6, 0.7, 0.22));
 
     // Its fills.
+    // The body's fills are discs: stretch them into the ellipse that best covers the outline.
+    let reach = |relative: f32| {
+        let a = player.heading + relative;
+        player.shape.outline(relative, a - player.spin, t)
+    };
+    let (front, back) = (reach(0.0), reach(PI));
+    let along = (front + back) / 2.0;
+    let across = (reach(PI / 2.0) + reach(-PI / 2.0)) / 2.0;
+    let shift = Vec2::from_angle(player.heading) * (front - back) / 2.0 * r;
+    let turn = Quat::from_rotation_z(player.heading);
     let beat = 1.0 + 0.07 * (t * 1.6).sin() + 0.04 * (t * 3.2).sin().max(0.0);
     let sizes = [r * 2.6, r * 1.02, r * 0.6, r * 0.2 * beat];
-    for (entity, size) in player.fills.iter().zip(sizes) {
+    for (i, (entity, size)) in player.fills.iter().zip(sizes).enumerate() {
         if let Ok(mut fill) = fills.get_mut(*entity) {
-            fill.scale = Vec3::new(size, size, 1.0);
+            // The nucleus stays round and centered.
+            let (sx, sy, offset) = if i < 3 {
+                (along, across, shift)
+            } else {
+                (1.0, 1.0, Vec2::ZERO)
+            };
+            fill.scale = Vec3::new(size * sx, size * sy, 1.0);
+            fill.rotation = turn;
+            fill.translation = offset.extend(fill.translation.z);
         }
     }
     for (handle, color) in [

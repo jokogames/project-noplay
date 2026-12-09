@@ -15,6 +15,7 @@ mod creatures;
 mod draw;
 mod organism;
 mod rng;
+mod shape;
 
 use bevy::camera::{Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;

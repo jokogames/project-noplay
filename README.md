@@ -34,6 +34,11 @@ et le jeu à `https://<domaine>/project-noplay/play/`, sur la machine des autres
   un peu vers celles qu'il assimile). Au-delà de huit parties d'une sorte, une nouvelle créature
   renforce les parties existantes au lieu d'en ajouter. L'organisme grandit doucement, la vue
   recule avec lui.
+- **La forme** : la membrane prend peu à peu la forme de ce que l'organisme mange, chaque sorte
+  pesant selon sa part dans son régime : lobes mous (amibes), goutte effilée vers l'arrière
+  (flagellés), frange crénelée (ciliés), dents qui tournent (rouages), lentille bombée vers l'avant
+  (œils), hexagone rigide qui ne respire presque plus (diatomées). Un régime mêlé donne une forme
+  hybride ; les premières proies ne font que l'esquisser.
 
 ## Mobile d'abord
 
@@ -61,6 +66,7 @@ engrenages ; HDR et bloom pour les lueurs. Pas de serveur : des fichiers statiqu
 ```
 src/main.rs        l'application, la caméra
 src/organism.rs    l'organisme : déplacement, assimilation, parties, dessin
+src/shape.rs       sa forme, tirée de ce qu'il a assimilé
 src/creatures.rs   les créatures : naissance, comportement, dessin
 src/background.rs  l'eau : poussières en parallaxe, nuages lointains
 src/draw.rs        disques, couleurs lumineuses, ondes

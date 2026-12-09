@@ -35,7 +35,14 @@ pub const KINDS: [Kind; 6] = [
 
 impl Kind {
     pub fn index(self) -> usize {
-        KINDS.iter().position(|k| *k == self).unwrap()
+        match self {
+            Kind::Amoeba => 0,
+            Kind::Flagellate => 1,
+            Kind::Ciliate => 2,
+            Kind::Cog => 3,
+            Kind::Eye => 4,
+            Kind::Diatom => 5,
+        }
     }
 
     fn weight(self) -> f32 {
@@ -487,6 +494,18 @@ fn draw(
                 fill.scale = body_scale.extend(1.0);
                 fill.rotation = Quat::from_rotation_z(body_rotation);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn index_matches_kinds_order() {
+        for (i, kind) in KINDS.iter().enumerate() {
+            assert_eq!(kind.index(), i);
         }
     }
 }

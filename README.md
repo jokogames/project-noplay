@@ -13,7 +13,7 @@ et le jeu à `https://<domaine>/project-noplay/play/`, sur la machine des autres
   est gardé dans le navigateur, et la couleur de départ de l'organisme en dépend.
 - **Il vit sans nous** : l'organisme est gardé dans le navigateur sous le pseudo, et il continue
   de vivre en noplay quand personne ne regarde. Revenir avec le même pseudo le rend tel qu'il est
-  devenu : le temps passé dehors est vécu d'un coup (une créature assimilée toutes les 20 s
+  devenu : le temps passé dehors est vécu d'un coup (une créature assimilée toutes les 5 s
   environ, comme en noplay, jusqu'à 60 jours), il a grandi, changé de forme et de couleurs, dérivé
   ailleurs. Pareil quand l'onglet revient au premier plan après avoir été caché. Un autre pseudo
   a son propre organisme.
@@ -96,7 +96,7 @@ L'essayer en local : servir le dossier, par exemple
 `cd target/deploy && python3 -m http.server` puis `http://localhost:8000/web/` (le jeu : `web/play/`).
 `?play` dans l'adresse démarre en play, `?speed=8` accélère le temps pour voir l'organisme grandir.
 
-En natif (pour travailler) : `cargo run` ; Espace bascule play / noplay, `NOPLAY_PSEUDO` donne le pseudo.
+En natif (pour travailler) : `cargo run` ; Espace bascule play / noplay, `NOPLAY_PSEUDO` donne le pseudo, `NOPLAY_SPEED` accélère le temps.
 L'organisme y est gardé dans le dossier temporaire du système (`noplay.organism.<pseudo>.txt`).
 
 ## Mise en ligne

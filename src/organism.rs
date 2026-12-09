@@ -167,7 +167,12 @@ fn spawn_player(
         && saved.time > 0.0
     {
         let away = (bridge::now_millis() as f64 - saved.time) / 1000.0;
+        let before = saved.total;
         live_alone(saved, away as f32, &mut rng);
+        info!(
+            "back after {away:.0} s alone: {} creatures assimilated meanwhile",
+            saved.total - before
+        );
     }
     let hue = saved.as_ref().map_or_else(bridge::pseudo_hue, |s| s.hue);
     let (halo, halo_material) = spawn_glow(
@@ -317,8 +322,8 @@ fn place(kind: Kind, order: u32, n: u32) -> f32 {
 }
 
 /// About how often the organism, left to itself, assimilates a creature, in seconds: what it
-/// does in noplay, measured in the browser.
-const MEAL_EVERY: f32 = 20.0;
+/// does in noplay (measured natively with `NOPLAY_SPEED=5`: one every 4.8 to 5.2 s, small or grown).
+const MEAL_EVERY: f32 = 5.0;
 /// The longest time alone it lives through at once, in seconds (a clock set wrong could ask for
 /// centuries).
 const LONGEST_ABSENCE: f32 = 60.0 * 24.0 * 3600.0;

@@ -28,6 +28,8 @@ use bevy::window::WindowResolution;
 const WATER: Color = Color::srgb(0.012, 0.03, 0.045);
 
 fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    bridge::speed_from_env();
     App::new()
         .insert_resource(ClearColor(WATER))
         .add_plugins(DefaultPlugins.set(WindowPlugin {

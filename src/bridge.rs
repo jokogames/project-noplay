@@ -12,6 +12,22 @@ pub fn speed() -> f32 {
     SPEED.load(Ordering::Relaxed) as f32 / 100.0
 }
 
+/// Sets how fast time goes, from 0.1 to 50 times.
+pub fn set_speed_value(value: f32) {
+    SPEED.store((value.clamp(0.1, 50.0) * 100.0) as u32, Ordering::Relaxed);
+}
+
+/// Natively, `NOPLAY_SPEED` speeds time up as `?speed=` does on the web.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn speed_from_env() {
+    if let Some(value) = std::env::var("NOPLAY_SPEED")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+    {
+        set_speed_value(value);
+    }
+}
+
 pub fn noplay() -> bool {
     NOPLAY.load(Ordering::Relaxed)
 }
@@ -43,7 +59,7 @@ mod web {
     /// Speeds time up (`?speed=8` in the page's address), to watch an organism grow in tests.
     #[wasm_bindgen]
     pub fn set_speed(value: f32) {
-        SPEED.store((value.clamp(0.1, 50.0) * 100.0) as u32, Ordering::Relaxed);
+        set_speed_value(value);
     }
 
     #[wasm_bindgen]

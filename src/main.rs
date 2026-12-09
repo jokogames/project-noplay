@@ -15,6 +15,7 @@ mod creatures;
 mod draw;
 mod organism;
 mod rng;
+mod save;
 mod shape;
 
 use bevy::camera::{Hdr, ScalingMode};

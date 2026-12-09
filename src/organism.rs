@@ -8,11 +8,17 @@
 //! others into a symmetry with one more member; their colors settle into a palette built on the
 //! organism's own hue. Past a few of a kind, a new one strengthens the existing parts instead of
 //! adding another. Its outline changes with what it eats (see `shape`).
+//!
+//! It is kept under the player's pseudo (see `save`), and it goes on living while nobody looks:
+//! coming back with the same pseudo gives back the organism as it is now, having eaten and grown
+//! for the time it was left alone. The same when the page comes back after being hidden.
 
 use crate::bridge;
+use crate::creatures::pick_kind;
 use crate::creatures::{Kind, Npc};
 use crate::draw::{Disc, Ripples, glow, hsla, spawn_fill, spawn_glow};
-use crate::rng::{angle_delta, current, lerp_hue, wander};
+use crate::rng::{Rng, angle_delta, current, lerp_hue, wander};
+use crate::save::{Saved, SavedPart};
 use crate::shape::Shape;
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
@@ -34,8 +40,10 @@ impl Plugin for OrganismPlugin {
         app.add_systems(Startup, spawn_player).add_systems(
             Update,
             (
-                (input, steer, follow_camera).chain().in_set(CameraSet),
-                (start_absorbing, absorb, layout_parts, draw_player)
+                (catch_up, input, steer, follow_camera)
+                    .chain()
+                    .in_set(CameraSet),
+                (start_absorbing, absorb, layout_parts, draw_player, keep)
                     .chain()
                     .after(CameraSet),
             ),
@@ -151,9 +159,17 @@ fn spawn_player(
     mut commands: Commands,
     disc: Res<Disc>,
     mut materials: ResMut<Assets<ColorMaterial>>,
+    mut rng: ResMut<Rng>,
     windows: Query<&Window>,
 ) {
-    let hue = bridge::pseudo_hue();
+    let mut saved = bridge::load_organism().and_then(|text| Saved::decode(&text));
+    if let Some(saved) = &mut saved
+        && saved.time > 0.0
+    {
+        let away = (bridge::now_millis() as f64 - saved.time) / 1000.0;
+        live_alone(saved, away as f32, &mut rng);
+    }
+    let hue = saved.as_ref().map_or_else(bridge::pseudo_hue, |s| s.hue);
     let (halo, halo_material) = spawn_glow(
         &mut commands,
         &disc,
@@ -182,38 +198,289 @@ fn spawn_player(
         glow(hsla(hue, 0.5, 0.75, 1.0), 2.6),
         4.0,
     );
-    commands
+    let mut player = Player {
+        radius: BIRTH_RADIUS,
+        target_radius: BIRTH_RADIUS,
+        hue,
+        velocity: Vec2::ZERO,
+        heading: PI / 2.0,
+        spin: 0.0,
+        counts: [0; 6],
+        total: 0,
+        shape: Shape::default(),
+        halo: halo_material,
+        body: body_material,
+        inner: inner_material,
+        fills: [halo, body, inner, nucleus],
+    };
+    let mut at = Vec2::ZERO;
+    if let Some(saved) = &saved {
+        at = Vec2::from(saved.at);
+        player.radius = saved.radius;
+        player.target_radius = target_radius(saved.total).max(saved.radius);
+        player.heading = saved.heading;
+        player.spin = saved.spin;
+        player.counts = saved.counts;
+        player.total = saved.total;
+        // Back as it was: no growing into its shape again.
+        player.shape = Shape::from_counts(&saved.counts);
+        bridge::set_assimilated(saved.total);
+    }
+    let radius = player.radius;
+    let player_entity = commands
         .spawn((
-            Player {
-                radius: BIRTH_RADIUS,
-                target_radius: BIRTH_RADIUS,
-                hue,
-                velocity: Vec2::ZERO,
-                heading: PI / 2.0,
-                spin: 0.0,
-                counts: [0; 6],
-                total: 0,
-                shape: Shape::default(),
-                halo: halo_material,
-                body: body_material,
-                inner: inner_material,
-                fills: [halo, body, inner, nucleus],
-            },
-            Transform::default(),
+            player,
+            Transform::from_translation(at.extend(0.0)),
             Visibility::default(),
         ))
-        .add_children(&[halo, body, inner, nucleus]);
+        .add_children(&[halo, body, inner, nucleus])
+        .id();
+    if let Some(saved) = &saved {
+        for part in &saved.parts {
+            restore_part(
+                &mut commands,
+                &disc,
+                &mut materials,
+                player_entity,
+                saved,
+                part,
+            );
+        }
+    }
 
-    let scale = BIRTH_RADIUS * VIEW_RADII / 1000.0;
+    let scale = radius * VIEW_RADII / 1000.0;
     let (w, h) = windows
         .single()
         .map(|w| (w.width(), w.height()))
         .unwrap_or((1280.0, 800.0));
     commands.insert_resource(View {
-        center: Vec2::ZERO,
+        center: at,
         scale,
         half: half_view(scale, w, h),
     });
+}
+
+/// How large the organism grows to once it has assimilated `total` creatures.
+fn target_radius(total: u32) -> f32 {
+    BIRTH_RADIUS * (1.0 + 0.045 * total as f32).sqrt()
+}
+
+/// Adds a part to the organism, with the fills its kind is drawn with.
+fn spawn_part(
+    commands: &mut Commands,
+    disc: &Disc,
+    materials: &mut Assets<ColorMaterial>,
+    player: Entity,
+    mut part: Part,
+) {
+    part.fills = part_fills(commands, disc, materials, part.kind, part.hue);
+    let children: Vec<Entity> = part.fills.iter().map(|(e, _)| *e).collect();
+    let part = commands
+        .spawn((part, Transform::default(), Visibility::default()))
+        .id();
+    commands.entity(player).add_child(part);
+    for child in children {
+        commands.entity(player).add_child(child);
+    }
+}
+
+/// A part as it was kept, back in its place in its ring, grown.
+fn restore_part(
+    commands: &mut Commands,
+    disc: &Disc,
+    materials: &mut Assets<ColorMaterial>,
+    player: Entity,
+    saved: &Saved,
+    part: &SavedPart,
+) {
+    spawn_part(
+        commands,
+        disc,
+        materials,
+        player,
+        Part {
+            kind: part.kind,
+            order: part.order,
+            angle: place(part.kind, part.order, saved.counts[part.kind.index()]),
+            grow: 1.0,
+            level: part.level,
+            hue: part.hue,
+            seed: part.seed,
+            fills: Vec::new(),
+        },
+    );
+}
+
+/// Where a part settles on the organism, its kind's ring holding `n` parts.
+fn place(kind: Kind, order: u32, n: u32) -> f32 {
+    kind_offset(kind) + order as f32 * TAU / n.max(1) as f32
+}
+
+/// About how often the organism, left to itself, assimilates a creature, in seconds: what it
+/// does in noplay, measured in the browser.
+const MEAL_EVERY: f32 = 20.0;
+/// The longest time alone it lives through at once, in seconds (a clock set wrong could ask for
+/// centuries).
+const LONGEST_ABSENCE: f32 = 60.0 * 24.0 * 3600.0;
+/// While the page is open, a pause longer than this (in milliseconds) means it was hidden, and
+/// the organism lived on meanwhile; shorter, it is only a slow frame.
+const PAUSE: u64 = 5000;
+
+/// What the organism does with `seconds` alone, nobody watching, as noplay would have it: it
+/// meets creatures in the proportions they live in, assimilates them by the same rules as when it
+/// is watched, drifts away and turns.
+fn live_alone(saved: &mut Saved, seconds: f32, rng: &mut Rng) {
+    if seconds.is_nan() || seconds <= 0.0 {
+        return;
+    }
+    let seconds = seconds.min(LONGEST_ABSENCE);
+    let expected = seconds / MEAL_EVERY;
+    let meals = expected as u32 + (rng.f() < expected.fract()) as u32;
+    for _ in 0..meals {
+        let kind = pick_kind(rng);
+        let hue = kind.hue(rng);
+        let seed = rng.range(0.0, 100.0);
+        eat(saved, kind, hue, seed);
+    }
+    // The parts' colors settle into the palette as they do on screen.
+    let settle = 1.0 - (-0.12 * seconds).exp();
+    for part in &mut saved.parts {
+        let goal = (saved.hue + harmony(part.kind)).rem_euclid(360.0);
+        part.hue = lerp_hue(part.hue, goal, settle);
+    }
+    let growth = (saved.radius / BIRTH_RADIUS).sqrt();
+    let away = Vec2::from_angle(rng.angle()) * 30.0 * growth * seconds.min(600.0);
+    saved.at = [saved.at[0] + away.x, saved.at[1] + away.y];
+    saved.heading = rng.angle();
+    saved.spin = (saved.spin + seconds * 0.05).rem_euclid(TAU);
+    saved.radius = saved.radius.max(target_radius(saved.total));
+}
+
+/// One creature assimilated while nobody watches: the same rules as `absorb`.
+fn eat(saved: &mut Saved, kind: Kind, hue: f32, seed: f32) {
+    let index = kind.index();
+    saved.total += 1;
+    saved.hue = lerp_hue(saved.hue, hue, 0.05);
+    if saved.counts[index] < MAX_PER_KIND {
+        saved.parts.push(SavedPart {
+            kind,
+            order: saved.counts[index],
+            level: 1.0,
+            hue,
+            seed,
+        });
+        saved.counts[index] += 1;
+    } else if let Some(weakest) = saved
+        .parts
+        .iter_mut()
+        .filter(|p| p.kind == kind && p.level < 2.2)
+        .min_by(|a, b| a.level.total_cmp(&b.level))
+    {
+        weakest.level += 0.2;
+        weakest.hue = lerp_hue(weakest.hue, hue, 0.4);
+    }
+}
+
+/// The organism as it is now, to keep.
+fn snapshot<'a>(player: &Player, at: Vec2, parts: impl Iterator<Item = &'a Part>) -> Saved {
+    let mut kept: Vec<SavedPart> = parts
+        .map(|p| SavedPart {
+            kind: p.kind,
+            order: p.order,
+            level: p.level,
+            hue: p.hue,
+            seed: p.seed,
+        })
+        .collect();
+    kept.sort_by_key(|p| (p.kind.index(), p.order));
+    Saved {
+        time: bridge::now_millis() as f64,
+        at: [at.x, at.y],
+        heading: player.heading,
+        spin: player.spin,
+        hue: player.hue,
+        // Where it is growing to: leaving mid-growth should not lose the meal.
+        radius: player.radius.max(player.target_radius),
+        counts: player.counts,
+        total: player.total,
+        parts: kept,
+    }
+}
+
+/// The page was hidden (browsers stop drawing it): the organism lived on meanwhile. Lives the
+/// pause through and puts the result on screen, the view easing out to its new size.
+#[allow(clippy::too_many_arguments)]
+fn catch_up(
+    mut commands: Commands,
+    disc: Res<Disc>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut rng: ResMut<Rng>,
+    mut last: Local<u64>,
+    mut player: Query<(Entity, &mut Player, &mut Transform)>,
+    mut parts: Query<&mut Part>,
+) {
+    let now = bridge::now_millis();
+    let pause = now.saturating_sub(*last);
+    let first = *last == 0;
+    *last = now;
+    if first || pause < PAUSE {
+        return;
+    }
+    let Ok((entity, mut player, mut transform)) = player.single_mut() else {
+        return;
+    };
+    let mut saved = snapshot(&player, transform.translation.truncate(), parts.iter());
+    let before = player.counts;
+    live_alone(&mut saved, pause as f32 / 1000.0, &mut rng);
+
+    transform.translation = Vec2::from(saved.at).extend(transform.translation.z);
+    player.hue = saved.hue;
+    player.heading = saved.heading;
+    player.spin = saved.spin;
+    player.target_radius = saved.radius;
+    player.counts = saved.counts;
+    player.total = saved.total;
+    player.velocity = Vec2::ZERO;
+    bridge::set_assimilated(saved.total);
+    for mut part in &mut parts {
+        if let Some(kept) = saved
+            .parts
+            .iter()
+            .find(|p| p.kind == part.kind && p.order == part.order)
+        {
+            part.level = kept.level;
+            part.hue = kept.hue;
+        }
+    }
+    for kept in &saved.parts {
+        if kept.order >= before[kept.kind.index()] {
+            restore_part(&mut commands, &disc, &mut materials, entity, &saved, kept);
+        }
+    }
+}
+
+/// How often the organism is written down, in seconds of real time, besides after each meal.
+const KEEP_EVERY: f32 = 1.0;
+
+/// Writes the organism down under the pseudo, so that it is there again next time.
+fn keep(
+    time: Res<Time<Real>>,
+    mut since: Local<f32>,
+    mut last_total: Local<Option<u32>>,
+    player: Query<(&Player, &Transform)>,
+    parts: Query<&Part>,
+) {
+    let Ok((player, transform)) = player.single() else {
+        return;
+    };
+    *since += time.delta_secs();
+    if *since < KEEP_EVERY && *last_total == Some(player.total) {
+        return;
+    }
+    *since = 0.0;
+    *last_total = Some(player.total);
+    let saved = snapshot(player, transform.translation.truncate(), parts.iter());
+    bridge::store_organism(&saved.encode());
 }
 
 fn half_view(scale: f32, width: f32, height: f32) -> Vec2 {
@@ -428,7 +695,7 @@ fn absorb(
         let index = kind.index();
         player.total += 1;
         player.hue = lerp_hue(player.hue, npc.hue, 0.05);
-        player.target_radius = BIRTH_RADIUS * (1.0 + 0.045 * player.total as f32).sqrt();
+        player.target_radius = target_radius(player.total);
         bridge::set_assimilated(player.total);
         ripples.add(
             at,
@@ -439,28 +706,22 @@ fn absorb(
         );
 
         if player.counts[index] < MAX_PER_KIND {
-            let fills = part_fills(&mut commands, &disc, &mut materials, kind, npc.hue);
-            let children: Vec<Entity> = fills.iter().map(|(e, _)| *e).collect();
-            let part = commands
-                .spawn((
-                    Part {
-                        kind,
-                        order: player.counts[index],
-                        angle: absorbing.angle,
-                        grow: 0.0,
-                        level: 1.0,
-                        hue: npc.hue,
-                        seed: npc.seed,
-                        fills,
-                    },
-                    Transform::default(),
-                    Visibility::default(),
-                ))
-                .id();
-            commands.entity(player_entity).add_child(part);
-            for child in children {
-                commands.entity(player_entity).add_child(child);
-            }
+            spawn_part(
+                &mut commands,
+                &disc,
+                &mut materials,
+                player_entity,
+                Part {
+                    kind,
+                    order: player.counts[index],
+                    angle: absorbing.angle,
+                    grow: 0.0,
+                    level: 1.0,
+                    hue: npc.hue,
+                    seed: npc.seed,
+                    fills: Vec::new(),
+                },
+            );
             player.counts[index] += 1;
         } else if let Some(mut weakest) = parts
             .iter_mut()
@@ -500,8 +761,7 @@ fn layout_parts(time: Res<Time>, player: Query<&Player>, mut parts: Query<&mut P
     let Ok(player) = player.single() else { return };
     let dt = time.delta_secs().min(0.1);
     for mut part in &mut parts {
-        let n = player.counts[part.kind.index()].max(1) as f32;
-        let place = kind_offset(part.kind) + part.order as f32 * TAU / n;
+        let place = place(part.kind, part.order, player.counts[part.kind.index()]);
         let delta = angle_delta(part.angle, place);
         part.angle += delta * (dt * 0.6).min(1.0);
         part.grow = (part.grow + dt * 0.4).min(1.0);
@@ -748,5 +1008,81 @@ fn draw_player(
                 hsla(hue, 0.5, 0.8, 0.25 + 0.15 * pulse),
             )
             .resolution(24);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::creatures::KINDS;
+
+    fn newborn() -> Saved {
+        Saved {
+            time: 0.0,
+            at: [0.0, 0.0],
+            heading: 0.0,
+            spin: 0.0,
+            hue: 200.0,
+            radius: BIRTH_RADIUS,
+            counts: [0; KINDS.len()],
+            total: 0,
+            parts: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_moment_alone_changes_little() {
+        let mut saved = newborn();
+        live_alone(&mut saved, 1.0, &mut Rng::new(7));
+        assert!(saved.total <= 1);
+    }
+
+    #[test]
+    fn it_lives_on_while_away() {
+        let mut saved = newborn();
+        live_alone(&mut saved, 3600.0, &mut Rng::new(7));
+        let expected = 3600.0 / MEAL_EVERY;
+        assert!(
+            (saved.total as f32 - expected).abs() <= 1.0,
+            "{}",
+            saved.total
+        );
+        assert_eq!(saved.counts.iter().sum::<u32>(), saved.parts.len() as u32);
+        assert!(saved.radius > BIRTH_RADIUS * 1.5);
+        assert!(Vec2::from(saved.at).length() > 0.0);
+        // What it lived is kept as any other organism.
+        assert_eq!(Saved::decode(&saved.encode()), Some(saved));
+    }
+
+    #[test]
+    fn parts_stay_within_their_rings() {
+        let mut saved = newborn();
+        live_alone(&mut saved, 7.0 * 24.0 * 3600.0, &mut Rng::new(3));
+        for kind in KINDS {
+            let n = saved.counts[kind.index()];
+            assert!(n <= MAX_PER_KIND);
+            let mut orders: Vec<u32> = saved
+                .parts
+                .iter()
+                .filter(|p| p.kind == kind)
+                .map(|p| p.order)
+                .collect();
+            orders.sort();
+            assert_eq!(orders, (0..n).collect::<Vec<_>>());
+        }
+        assert!(saved.parts.iter().all(|p| p.level <= 2.4));
+    }
+
+    #[test]
+    fn a_clock_gone_wrong_does_nothing_odd() {
+        for seconds in [-5.0, f32::NAN, f32::INFINITY] {
+            let mut saved = newborn();
+            live_alone(&mut saved, seconds, &mut Rng::new(1));
+            if seconds.is_infinite() {
+                assert!(saved.total as f32 <= LONGEST_ABSENCE / MEAL_EVERY + 1.0);
+            } else {
+                assert_eq!(saved, newborn());
+            }
+        }
     }
 }

@@ -56,7 +56,7 @@ impl Kind {
         }
     }
 
-    fn hue(self, rng: &mut Rng) -> f32 {
+    pub fn hue(self, rng: &mut Rng) -> f32 {
         match self {
             Kind::Amoeba => rng.range(135.0, 170.0),
             Kind::Flagellate => rng.range(28.0, 50.0),
@@ -183,7 +183,7 @@ fn populate(
     }
 }
 
-fn pick_kind(rng: &mut Rng) -> Kind {
+pub fn pick_kind(rng: &mut Rng) -> Kind {
     let total: f32 = KINDS.iter().map(|k| k.weight()).sum();
     let mut x = rng.f() * total;
     for kind in KINDS {

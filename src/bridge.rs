@@ -75,6 +75,55 @@ pub fn pseudo_hue() -> f32 {
     (hash % 360) as f32
 }
 
+/// Where the organism of this pseudo is kept between visits.
+fn organism_key() -> String {
+    match pseudo() {
+        Some(pseudo) if !pseudo.trim().is_empty() => format!("noplay.organism.{}", pseudo.trim()),
+        _ => "noplay.organism".into(),
+    }
+}
+
+/// The organism this pseudo left last time, as `save::Saved::encode` wrote it.
+#[cfg(target_arch = "wasm32")]
+pub fn load_organism() -> Option<String> {
+    let storage = web_sys::window()?.local_storage().ok()??;
+    storage.get_item(&organism_key()).ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn store_organism(text: &str) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        // A full storage only means it will not be kept: nothing to stop for.
+        let _ = storage.set_item(&organism_key(), text);
+    }
+}
+
+/// Natively (for working on it), a file per pseudo in the system's temporary folder.
+#[cfg(not(target_arch = "wasm32"))]
+fn organism_file() -> std::path::PathBuf {
+    let name: String = organism_key()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    std::env::temp_dir().join(format!("{name}.txt"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_organism() -> Option<String> {
+    std::fs::read_to_string(organism_file()).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn store_organism(text: &str) {
+    let _ = std::fs::write(organism_file(), text);
+}
+
 #[cfg(target_arch = "wasm32")]
 fn pseudo() -> Option<String> {
     let storage = web_sys::window()?.local_storage().ok()??;
@@ -86,8 +135,9 @@ fn pseudo() -> Option<String> {
     std::env::var("NOPLAY_PSEUDO").ok()
 }
 
+/// Milliseconds since 1970, from the wall clock.
 #[cfg(target_arch = "wasm32")]
-fn now_millis() -> u64 {
+pub fn now_millis() -> u64 {
     js_sys_now() as u64
 }
 
@@ -99,7 +149,7 @@ extern "C" {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn now_millis() -> u64 {
+pub fn now_millis() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)

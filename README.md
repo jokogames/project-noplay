@@ -11,6 +11,12 @@ et le jeu à `https://<domaine>/project-noplay/play/`, sur la machine des autres
 
 - **La page d'entrée** : on choisit un pseudo, un pseudo généré est proposé (↻ pour un autre). Il
   est gardé dans le navigateur, et la couleur de départ de l'organisme en dépend.
+- **Il vit sans nous** : l'organisme est gardé dans le navigateur sous le pseudo, et il continue
+  de vivre en noplay quand personne ne regarde. Revenir avec le même pseudo le rend tel qu'il est
+  devenu : le temps passé dehors est vécu d'un coup (une créature assimilée toutes les 20 s
+  environ, comme en noplay, jusqu'à 60 jours), il a grandi, changé de forme et de couleurs, dérivé
+  ailleurs. Pareil quand l'onglet revient au premier plan après avoir été caché. Un autre pseudo
+  a son propre organisme.
 - **noplay** (par défaut) : l'organisme vit seul. Il se laisse porter par le courant, s'intéresse à
   une créature, puis à une autre, avec des humeurs plus ou moins vives.
 - **play** : le bouton en haut à droite (ou Espace) ; on clique ou on touche l'écran et il y va,
@@ -70,7 +76,8 @@ src/shape.rs       sa forme, tirée de ce qu'il a assimilé
 src/creatures.rs   les créatures : naissance, comportement, dessin
 src/background.rs  l'eau : poussières en parallaxe, nuages lointains
 src/draw.rs        disques, couleurs lumineuses, ondes
-src/bridge.rs      ce que la page et le jeu se disent (noplay, compteur, pseudo)
+src/bridge.rs      ce que la page et le jeu se disent (noplay, compteur, pseudo, organisme gardé)
+src/save.rs        l'organisme gardé entre deux visites (quelques lignes de texte)
 site/index.html    la page d'accueil (`__VERSION__` remplacé par celle de Cargo.toml)
 web/index.html     la page du jeu : pseudo, chargement, HUD, plein écran, écran allumé
 web/manifest.webmanifest, web/icon-*.png   l'ajout à l'écran d'accueil
@@ -90,6 +97,7 @@ L'essayer en local : servir le dossier, par exemple
 `?play` dans l'adresse démarre en play, `?speed=8` accélère le temps pour voir l'organisme grandir.
 
 En natif (pour travailler) : `cargo run` ; Espace bascule play / noplay, `NOPLAY_PSEUDO` donne le pseudo.
+L'organisme y est gardé dans le dossier temporaire du système (`noplay.organism.<pseudo>.txt`).
 
 ## Mise en ligne
 

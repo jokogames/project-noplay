@@ -8,4 +8,6 @@
 - The CI key's public half must be in the machine's root `authorized_keys`. If the hosting provider
   rewrites that file at boot from its own key list, add the key there too.
 - If only the Deploy job fails, fix the settings and rerun the failed jobs: no new tag is needed.
-- The game is served at `https://<host>/project-noplay/` (no separate `/play` page yet).
+- The landing page (`site/index.html`, version filled in from `Cargo.toml` by `deploy/build-web.sh`)
+  is served at `https://<host>/project-noplay/`, with a "play in the browser" button to the game at
+  `https://<host>/project-noplay/play/`, like every studio project.

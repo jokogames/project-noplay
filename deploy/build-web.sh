@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the web version into target/deploy/web: index.html, the JavaScript bindings and the
-# module. Needs the wasm32-unknown-unknown target and wasm-bindgen at the version of Cargo.lock;
-# wasm-opt, when there is one, shrinks the module.
+# Builds the site into target/deploy/web: the landing page (site/index.html) at its root and the
+# game (web/, the JavaScript bindings and the module) in play/. Needs the wasm32-unknown-unknown
+# target and wasm-bindgen at the version of Cargo.lock; wasm-opt, when there is one, shrinks the
+# module.
 #
 #   ./deploy/build-web.sh            the web profile, built for size (what goes online)
 #   ./deploy/build-web.sh --dev      a quick unoptimized build, to try something
@@ -21,9 +22,12 @@ installed=$(wasm-bindgen --version | awk '{print $NF}')
 cargo build --locked --profile "$profile" --target wasm32-unknown-unknown
 out_dir=$profile; [[ "$profile" == dev ]] && out_dir=debug
 
-stage=target/deploy/web
-rm -rf "$stage"
+site=target/deploy/web
+stage=$site/play
+rm -rf "$site"
 mkdir -p "$stage"
+crate_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+sed "s|__VERSION__|$crate_version|g" site/index.html > "$site/index.html"
 cp -r web/. "$stage/"
 wasm-bindgen --target web --no-typescript --out-dir "$stage" --out-name "$NAME" \
     "target/wasm32-unknown-unknown/$out_dir/$NAME.wasm"

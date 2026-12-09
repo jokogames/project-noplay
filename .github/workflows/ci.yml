@@ -1,7 +1,8 @@
 name: CI
 
 # Runs only on a version tag (v*): builds the web version, then puts it online at
-# https://<DEPLOY_HOST>/project-noplay/. Needs, in the repository's settings:
+# https://<DEPLOY_HOST>/project-noplay/ (landing page) and /project-noplay/play/ (the game).
+# Needs, in the repository's settings:
 #   - the DEPLOY_HOST secret (or variable): the machine's domain, whose TLS virtual host serves it;
 #   - the DEPLOY_SSH_KEY secret: a private key that machine's root accepts;
 #   - the DEPLOY_USER secret, optional: who logs in, root by default (setup.sh needs root).
@@ -114,7 +115,7 @@ jobs:
         run: |
           url="https://$HOST/$NAME/"
           page=$(curl -s -o /dev/null -w '%{http_code}' "$url")
-          type=$(curl -fsSI "${url}${NAME}_bg.wasm" | tr -d '\r' | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
+          type=$(curl -fsSI "${url}play/${NAME}_bg.wasm" | tr -d '\r' | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
           echo "page $page, module $type"
           [ "$page" = 200 ] || { echo "::error::$url answered $page"; exit 1; }
           case "$type" in

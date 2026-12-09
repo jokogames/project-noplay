@@ -4,7 +4,8 @@ Un jeu auquel on ne joue pas. Un être minuscule, entre l'organisme unicellulair
 robot, dérive dans une eau vue du dessus. Il rencontre d'autres petits êtres et les assimile :
 chacun devient une partie de lui, placée en harmonie avec celles qu'il porte déjà.
 
-En ligne : `https://<domaine>/project-noplay/`, sur la machine des autres jeux du studio.
+En ligne : `https://<domaine>/project-noplay/` (page d'accueil, bouton « Jouer dans le navigateur »)
+et le jeu à `https://<domaine>/project-noplay/play/`, sur la machine des autres jeux du studio.
 
 ## Ce qu'il y a dedans
 
@@ -64,12 +65,13 @@ src/creatures.rs   les créatures : naissance, comportement, dessin
 src/background.rs  l'eau : poussières en parallaxe, nuages lointains
 src/draw.rs        disques, couleurs lumineuses, ondes
 src/bridge.rs      ce que la page et le jeu se disent (noplay, compteur, pseudo)
-web/index.html     la page : pseudo, chargement, HUD, plein écran, écran allumé
+site/index.html    la page d'accueil (`__VERSION__` remplacé par celle de Cargo.toml)
+web/index.html     la page du jeu : pseudo, chargement, HUD, plein écran, écran allumé
 web/manifest.webmanifest, web/icon-*.png   l'ajout à l'écran d'accueil
 deploy/            construction web et mise en ligne
 ```
 
-Construire la version web (dans `target/deploy/web`) :
+Construire le site (dans `target/deploy/web` : la page d'accueil, et le jeu dans `play/`) :
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -78,14 +80,15 @@ rustup target add wasm32-unknown-unknown
 ```
 
 L'essayer en local : servir le dossier, par exemple
-`cd target/deploy && python3 -m http.server` puis `http://localhost:8000/web/`.
+`cd target/deploy && python3 -m http.server` puis `http://localhost:8000/web/` (le jeu : `web/play/`).
 `?play` dans l'adresse démarre en play, `?speed=8` accélère le temps pour voir l'organisme grandir.
 
 En natif (pour travailler) : `cargo run` ; Espace bascule play / noplay, `NOPLAY_PSEUDO` donne le pseudo.
 
 ## Mise en ligne
 
-Comme project-racing : Apache sur la machine, le jeu servi sous `/project-noplay/`.
+Comme project-racing : Apache sur la machine, la page d'accueil servie sous `/project-noplay/`, le jeu
+sous `/project-noplay/play/`.
 
 **À faire une fois, dans GitHub** (Settings → Secrets and variables → Actions) :
 

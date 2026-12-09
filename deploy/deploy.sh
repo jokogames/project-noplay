@@ -24,7 +24,7 @@ done
 [[ -n "$server" ]] || { echo "the machine is needed: --server root@host" >&2; exit 2; }
 
 $skip_build || ./deploy/build-web.sh
-[[ -f target/deploy/web/index.html ]] || { echo "nothing built: run without --skip-build" >&2; exit 1; }
+[[ -f target/deploy/web/play/index.html ]] || { echo "nothing built: run without --skip-build" >&2; exit 1; }
 cp deploy/setup.sh deploy/install.sh target/deploy/
 tar -czf target/deploy.tar.gz -C target/deploy .
 
@@ -34,7 +34,7 @@ ssh -i "$key" -o BatchMode=yes "$server" "set -e; rm -rf /tmp/$NAME-deploy; mkdi
 
 url="https://${server##*@}/$NAME/"
 page=$(curl -s -o /dev/null -w '%{http_code}' "$url")
-module=$(curl -s -I -o /dev/null -w '%{http_code} (%{content_type})' "${url}${NAME}_bg.wasm")
+module=$(curl -s -I -o /dev/null -w '%{http_code} (%{content_type})' "${url}play/${NAME}_bg.wasm")
 echo "page $page, module $module"
 [[ "$page" == 200 && "$module" == 200* ]] || { echo "the page or its module did not answer 200" >&2; exit 1; }
 echo "live at $url"

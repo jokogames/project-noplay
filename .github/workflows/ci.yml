@@ -129,4 +129,4 @@ jobs:
         run: |
           tar -czf "$NAME-web-$GITHUB_REF_NAME.tar.gz" -C target/deploy web
           gh release create "$GITHUB_REF_NAME" "$NAME-web-$GITHUB_REF_NAME.tar.gz" \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --latest

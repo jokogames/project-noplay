@@ -5,7 +5,9 @@
 set -eu
 
 NAME=project-noplay
-WEB_DIR=/var/www/html/$NAME
+WEB_DIR=/var/www/html/noplay
+# The old address: emptied (the pages moved), kept so its redirect works (setup.sh).
+OLD_DIR=/var/www/html/$NAME
 
 [ -d "$WEB_DIR" ] || { echo "error: there is no $WEB_DIR: run setup.sh first" >&2; exit 1; }
 
@@ -17,4 +19,8 @@ chmod -R a+rX "$WEB_DIR.new"
 mv "$WEB_DIR" "$WEB_DIR.old"
 mv "$WEB_DIR.new" "$WEB_DIR"
 rm -rf "$WEB_DIR.old"
+if [ -d "$OLD_DIR" ] && [ -n "$(ls -A "$OLD_DIR")" ]; then
+    echo "==> emptying the old $OLD_DIR"
+    find "$OLD_DIR" -mindepth 1 -delete
+fi
 echo "==> done"

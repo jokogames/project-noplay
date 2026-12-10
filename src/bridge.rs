@@ -114,7 +114,29 @@ pub fn store_organism(text: &str) {
     }
 }
 
-/// Natively (for working on it), a file per pseudo in the system's temporary folder.
+/// Natively, a file per pseudo in the system's folder for application data: %APPDATA%\noplay on
+/// Windows, ~/Library/Application Support/noplay on macOS, $XDG_DATA_HOME (or ~/.local/share)/noplay
+/// elsewhere; the temporary folder when none of these is known.
+#[cfg(not(target_arch = "wasm32"))]
+fn data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let env = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        env("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|home| home.join("Library/Application Support"))
+    } else {
+        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|home| home.join(".local/share")))
+    };
+    let dir = base.unwrap_or_else(std::env::temp_dir).join("noplay");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn organism_file() -> std::path::PathBuf {
     let name: String = organism_key()
@@ -127,7 +149,7 @@ fn organism_file() -> std::path::PathBuf {
             }
         })
         .collect();
-    std::env::temp_dir().join(format!("{name}.txt"))
+    data_dir().join(format!("{name}.txt"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -146,9 +168,17 @@ fn pseudo() -> Option<String> {
     storage.get_item("noplay.pseudo").ok()?
 }
 
+/// Natively: `--pseudo <name>`, else `NOPLAY_PSEUDO`, else the name of the system's session.
 #[cfg(not(target_arch = "wasm32"))]
 fn pseudo() -> Option<String> {
-    std::env::var("NOPLAY_PSEUDO").ok()
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == "--pseudo")
+        .and_then(|i| args.get(i + 1).cloned())
+        .or_else(|| std::env::var("NOPLAY_PSEUDO").ok())
+        .or_else(|| std::env::var("USERNAME").ok())
+        .or_else(|| std::env::var("USER").ok())
+        .filter(|p| !p.trim().is_empty())
 }
 
 /// Milliseconds since 1970, from the wall clock.

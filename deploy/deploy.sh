@@ -32,9 +32,13 @@ archive=/tmp/$NAME-deploy.tar.gz
 scp -i "$key" -o BatchMode=yes target/deploy.tar.gz "$server:$archive"
 ssh -i "$key" -o BatchMode=yes "$server" "set -e; rm -rf /tmp/$NAME-deploy; mkdir -p /tmp/$NAME-deploy; tar -xzf $archive -C /tmp/$NAME-deploy; cd /tmp/$NAME-deploy; sh setup.sh; sh install.sh; rm -rf /tmp/$NAME-deploy $archive"
 
-url="https://${server##*@}/$NAME/"
+host="${server##*@}"
+url="https://$host/noplay/"
 page=$(curl -s -o /dev/null -w '%{http_code}' "$url")
 module=$(curl -s -I -o /dev/null -w '%{http_code} (%{content_type})' "${url}play/${NAME}_bg.wasm")
 echo "page $page, module $module"
 [[ "$page" == 200 && "$module" == 200* ]] || { echo "the page or its module did not answer 200" >&2; exit 1; }
+old=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://$host/$NAME/play/")
+echo "old address: $old"
+[[ "$old" == "301 ${url}play/" ]] || { echo "/$NAME/play/ does not redirect to ${url}play/" >&2; exit 1; }
 echo "live at $url"

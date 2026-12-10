@@ -31,7 +31,12 @@ bevy = { version = "0.19.1", default-features = false, features = [
     "webgl2",
 ] }
 
-# Native, for working on it: a window on Linux needs one of these two.
+# Installed natively (Windows, Linux, macOS): installers and updates (src/update.rs); vpk in the
+# CI is pinned to the same version.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+velopack = "=1.3.39-g8d2844f"
+
+# Natively, a window on Linux needs one of these two.
 [target.'cfg(all(not(target_arch = "wasm32"), target_os = "linux"))'.dependencies]
 bevy = { version = "0.19.1", default-features = false, features = ["x11", "wayland"] }
 

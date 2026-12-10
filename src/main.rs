@@ -17,6 +17,8 @@ mod organism;
 mod rng;
 mod save;
 mod shape;
+#[cfg(not(target_arch = "wasm32"))]
+mod update;
 
 use bevy::camera::{Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -29,12 +31,16 @@ const WATER: Color = Color::srgb(0.012, 0.03, 0.045);
 
 fn main() {
     #[cfg(not(target_arch = "wasm32"))]
-    bridge::speed_from_env();
+    {
+        update::on_launch();
+        update::look_in_background();
+        bridge::speed_from_env();
+    }
     App::new()
         .insert_resource(ClearColor(WATER))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "project-noplay".into(),
+                title: "No Play".into(),
                 resolution: WindowResolution::new(1280, 800),
                 canvas: Some("#game".into()),
                 fit_canvas_to_parent: true,

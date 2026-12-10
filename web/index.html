@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport"
@@ -225,6 +225,7 @@
     }
     #hint.on { opacity: 0.8; }
   </style>
+<script src="/shared/joko.js"></script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -233,29 +234,32 @@
     <form id="form" autocomplete="off">
       <div class="cell"></div>
       <h1>NOPLAY</h1>
-      <p class="lead">Un organisme minuscule. Rien à faire.</p>
-      <label for="pseudo">TON PSEUDO</label>
+      <p class="lead"><span lang="en">A tiny organism. Nothing to do.</span><span lang="fr">Un organisme minuscule. Rien à faire.</span></p>
+      <label for="pseudo"><span lang="en">YOUR NAME</span><span lang="fr">TON PSEUDO</span></label>
       <div class="name">
         <input id="pseudo" maxlength="24" spellcheck="false" autocapitalize="words">
-        <button type="button" class="reroll" id="reroll" title="Un autre">↻</button>
+        <button type="button" class="reroll" id="reroll" title="Un autre / Another">↻</button>
       </div>
-      <button type="submit" class="enter">ENTRER</button>
+      <button type="submit" class="enter"><span lang="en">ENTER</span><span lang="fr">ENTRER</span></button>
     </form>
   </div>
 
-  <div id="loading">ÉCLOSION…</div>
+  <div id="loading"><span lang="en">HATCHING…</span><span lang="fr">ÉCLOSION…</span></div>
 
   <div id="hud">
-    <div id="who"><span id="name"></span><small id="count">rien d'assimilé encore</small></div>
+    <div id="who"><span id="name"></span><small id="count"></small></div>
     <div class="actions">
-      <button id="full" type="button" title="Plein écran" aria-label="Plein écran">⤢</button>
+      <button id="full" type="button" title="Plein écran / Full screen" aria-label="Full screen">⤢</button>
       <button id="mode" type="button"><span class="dot"></span><span id="mode-label">noplay</span></button>
     </div>
   </div>
   <div id="hint"></div>
 
   <script type="module">
-    // Pseudos: a noun and an adjective that agree, both masculine.
+    // French or English, as the rest of the site (/shared/joko.js).
+    const t = (en, fr) => (window.Joko ? Joko.t(en, fr) : en);
+    const english = () => !window.Joko || Joko.lang === "en";
+    // Pseudos: a noun and an adjective that agree, both masculine (in French).
     const NOUNS = [
       "Noyau", "Plancton", "Germe", "Protiste", "Corail", "Atome", "Rouage", "Écho", "Reflet",
       "Murmure", "Cil", "Flagelle", "Organite", "Spore", "Embryon", "Cristal", "Limon", "Nautile",
@@ -267,7 +271,19 @@
       "Ténu", "Velouté", "Mécanique", "Infime", "Clair", "Silencieux",
     ];
     const pick = (list) => list[Math.floor(Math.random() * list.length)];
-    const generate = () => `${pick(NOUNS)} ${pick(ADJECTIVES)}`;
+    const NOUNS_EN = [
+      "Nucleus", "Plankton", "Seed", "Protist", "Coral", "Atom", "Cog", "Echo", "Glint",
+      "Murmur", "Cilium", "Flagellum", "Organelle", "Spore", "Embryo", "Crystal", "Silt", "Nautilus",
+      "Pollen", "Satellite", "Spring", "Rotor", "Grain", "Halo",
+    ];
+    const ADJECTIVES_EN = [
+      "Soft", "Slow", "Pale", "Blue", "Mild", "Dreamy", "Lunar", "Calm", "Amber", "Pearly",
+      "Quiet", "Wandering", "Peaceful", "Opaline", "Distant", "Patient", "Musing", "Clear",
+      "Slender", "Velvet", "Clockwork", "Tiny", "Bright", "Silent",
+    ];
+    const generate = () => english()
+      ? `${pick(ADJECTIVES_EN)} ${pick(NOUNS_EN)}`
+      : `${pick(NOUNS)} ${pick(ADJECTIVES)}`;
 
     const input = document.getElementById("pseudo");
     input.value = localStorage.getItem("noplay.pseudo") || generate();
@@ -344,8 +360,8 @@
           setTimeout(() => loading.remove(), 1600);
           document.getElementById("hud").classList.add("on");
           hint(phone
-            ? "noplay : il vit sa vie. Passe en play pour le guider du doigt."
-            : "noplay : il vit sa vie. Passe en play pour le guider à la souris.", 7000);
+            ? t("noplay: it lives its life. Switch to play to guide it with your finger.", "noplay : il vit sa vie. Passe en play pour le guider du doigt.")
+            : t("noplay: it lives its life. Switch to play to guide it with the mouse.", "noplay : il vit sa vie. Passe en play pour le guider à la souris."), 7000);
           return;
         }
         requestAnimationFrame(watch);
@@ -365,8 +381,9 @@
         game.set_noplay(!game.is_noplay());
         show();
         hint(game.is_noplay()
-          ? "noplay : il vit sa vie."
-          : phone ? "play : pose le doigt où il doit aller." : "play : clique où il doit aller.", 4000);
+          ? t("noplay: it lives its life.", "noplay : il vit sa vie.")
+          : phone ? t("play: put your finger where it should go.", "play : pose le doigt où il doit aller.")
+          : t("play: click where it should go.", "play : clique où il doit aller."), 4000);
       });
 
       const full = document.getElementById("full");
@@ -383,8 +400,8 @@
       setInterval(() => {
         show();
         const n = game.assimilated();
-        count.textContent = n === 0 ? "rien d'assimilé encore"
-          : n === 1 ? "1 être assimilé" : `${n} êtres assimilés`;
+        count.textContent = n === 0 ? t("nothing assimilated yet", "rien d'assimilé encore")
+          : n === 1 ? t("1 being assimilated", "1 être assimilé") : t(`${n} beings assimilated`, `${n} êtres assimilés`);
       }, 500);
     }
 
